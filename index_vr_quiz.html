@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Capacitación VR 360° - Opción Múltiple</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: #050608;
+      color: #ffffff;
+      font-family: 'Anita semi-square', 'BankGothic Md BT', 'Segoe UI', Arial, sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      user-select: none;
+      touch-action: none;
+    }
+    #canvasVR {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: grab;
+    }
+    #canvasVR:active { cursor: grabbing; }
+    .hud-superior {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: none;
+      z-index: 20;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .badge-hud {
+      background: rgba(150, 0, 24, 0.85);
+      border: 2px solid #ff0000;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-weight: bold;
+      font-size: 15px;
+      pointer-events: auto;
+    }
+    .botones-hud {
+      display: flex;
+      gap: 10px;
+      pointer-events: auto;
+    }
+    .btn-hud {
+      background: rgba(150, 0, 24, 0.9);
+      border: 2px solid #ffffff;
+      color: #ffffff;
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-family: 'BankGothic Md BT', Arial, sans-serif;
+      font-weight: bold;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .btn-hud:hover { background: #b8001d; }
+    .reticula-gaze {
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      width: 24px;
+      height: 24px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.8);
+      pointer-events: none;
+      z-index: 25;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.15s ease;
+    }
+    .reticula-gaze.activa {
+      transform: translate(-50%, -50%) scale(1.35);
+      border-color: #ff2222;
+      background: rgba(150, 0, 24, 0.35);
+    }
+    .reticula-gaze::after {
+      content: "";
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: #ffffff;
+    }
+    .aviso-flotante {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.3);
+      padding: 8px 18px;
+      border-radius: 8px;
+      font-size: 12px;
+      z-index: 20;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <video id="video360" src="Tunel Abstracto.mp4" loop muted playsinline crossorigin="anonymous" style="display:none;"></video>
+  <canvas id="canvasVR"></canvas>
+  <div id="reticula" class="reticula-gaze"></div>
+
+  <div class="hud-superior">
+    <div class="badge-hud">Puntos: <span id="lblPuntos">0</span></div>
+    <div class="botones-hud">
+      <button id="btnAudio" class="btn-hud" type="button">🔊 Activar Audio</button>
+      <button id="btnRecentrar" class="btn-hud" type="button">🎯 Recentrar Panel</button>
+      <button id="btnVR" class="btn-hud" type="button">🥽 Entrar en VR (Gafas)</button>
+    </div>
+  </div>
+
+  <div class="aviso-flotante" id="avisoEstado">
+    Arrastra para explorar el entorno 360° · Selecciona con mandos VR, mirada (1.5s) o clic
+  </div>
+
+  <script>
+    const PREGUNTAS = [
+  {
+    "numero": 1,
+    "pregunta": "¿En qué año cayó el Muro de Berlín?",
+    "subtitulo": "OBSERVA TU ENTORNO 360° Y SELECCIONA LA RESPUESTA CORRECTA",
+    "puntos": 10,
+    "opciones": [
+      "1989",
+      "1910",
+      "2020",
+      "1945"
+    ],
+    "correcta": 0
+  },
+  {
+    "numero": 2,
+    "pregunta": "¿Quién escribió La Odisea?",
+    "subtitulo": "SELECCIONA CON EL MANDO VR, MIRADA O CLIC",
+    "puntos": 10,
+    "opciones": [
+      "Moe",
+      "Barney",
+      "Homero"
+    ],
+    "correcta": 2
+  },
+  {
+    "numero": 3,
+    "pregunta": "¿Cuál es el océano más grande del mundo?",
+    "subtitulo": "RECUERDA COMPARTIR TU CAPTURA CON EL COORDINADOR",
+    "puntos": 10,
+    "opciones": [
+      "El océano Africano",
+      "El océano Pacífico.",
+      "El océano de México."
+    ],
+    "correcta": 1
+  },
+  {
+    "numero": 4,
+    "pregunta": "¿En qué parte del cuerpo humano se produce la insulina?",
+    "subtitulo": "SELECCIONA LA OPCIÓN CORRECTA",
+    "puntos": 10,
+    "opciones": [
+      "La piel.",
+      "El estómago.",
+      "En el páncreas."
+    ],
+    "correcta": 2
+  },
+  {
+    "numero": 5,
+    "pregunta": "¿Qué civilización construyó Machu Picchu?",
+    "subtitulo": "SELECCIONA LA OPCIÓN CORRECTA",
+    "puntos": 10,
+    "opciones": [
+      "La civilización Maya.",
+      "La civilización inca.",
+      "La civilización Azteca."
+    ],
+    "correcta": 0
+  }
+];
+    const CONFIG = {
+  "comportamientoError": "avanzar",
+  "activarGaze": true,
+  "panelDistancia": 3,
+  "panelEscala": 1.35,
+  "panelYaw": -91,
+  "panelPitch": 3
+};
+
+    const canvasVR = document.getElementById("canvasVR");
+    const video = document.getElementById("video360");
+    const lblPuntos = document.getElementById("lblPuntos");
+    const reticula = document.getElementById("reticula");
+    const btnAudio = document.getElementById("btnAudio");
+    const btnRecentrar = document.getElementById("btnRecentrar");
+    const btnVR = document.getElementById("btnVR");
+    const avisoEstado = document.getElementById("avisoEstado");
+
+    let idxPregunta = 0;
+    let puntaje = 0;
+    let aciertos = 0;
+    let estado = "respondiendo";
+    let opcionFeedback = -1;
+    let esCorrecta = false;
+    let codigo7 = "0000000";
+    let opcionHover = -1;
+    let tiempoHover = 0;
+    const GAZE_MS = 1500;
+
+    let camYaw = 0;
+    let camPitch = 0;
+    let camFov = 75;
+
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(camFov, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const rig = new THREE.Group();
+    rig.add(camera);
+    scene.add(rig);
+
+    const renderer = new THREE.WebGLRenderer({ canvas: canvasVR, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.xr.enabled = true;
+
+    const sphereGeo = new THREE.SphereGeometry(50, 64, 48);
+    sphereGeo.scale(-1, 1, 1);
+
+    const videoTex = new THREE.VideoTexture(video);
+    videoTex.minFilter = THREE.LinearFilter;
+    videoTex.magFilter = THREE.LinearFilter;
+    const sphereMat = new THREE.MeshBasicMaterial({ map: videoTex });
+    scene.add(new THREE.Mesh(sphereGeo, sphereMat));
+
+    video.loop = true;
+    video.play().catch(() => {
+      avisoEstado.textContent = "Haz clic en la pantalla para iniciar el video 360° en loop";
+    });
+
+    btnAudio.addEventListener("click", () => {
+      video.muted = !video.muted;
+      btnAudio.textContent = video.muted ? "🔊 Activar Audio" : "🔇 Silenciar";
+      video.play().catch(() => {});
+    });
+
+    // Panel 3D Espacial
+    const grupoPanel = new THREE.Group();
+    scene.add(grupoPanel);
+
+    const PW = 2.6, PH = 1.65;
+    const cPanel = document.createElement("canvas");
+    cPanel.width = 1400;
+    cPanel.height = 888;
+    const ctx = cPanel.getContext("2d");
+    const texPanel = new THREE.CanvasTexture(cPanel);
+    texPanel.minFilter = THREE.LinearFilter;
+    texPanel.magFilter = THREE.LinearFilter;
+
+    grupoPanel.add(new THREE.Mesh(
+      new THREE.PlaneGeometry(PW, PH),
+      new THREE.MeshBasicMaterial({ map: texPanel, transparent: true })
+    ));
+
+    const REGIONES = [
+      { yNorm: 0.43, hNorm: 0.11 },
+      { yNorm: 0.56, hNorm: 0.11 },
+      { yNorm: 0.69, hNorm: 0.11 },
+      { yNorm: 0.82, hNorm: 0.11 }
+    ];
+
+    const hitboxes = REGIONES.map((reg, i) => {
+      const m = new THREE.Mesh(
+        new THREE.PlaneGeometry(PW * 0.88, PH * reg.hNorm),
+        new THREE.MeshBasicMaterial({ visible: false })
+      );
+      m.position.set(0, (0.5 - reg.yNorm) * PH, 0.015);
+      m.userData = { tipo: "opcion", indice: i };
+      grupoPanel.add(m);
+      return m;
+    });
+
+    const hbReiniciar = new THREE.Mesh(
+      new THREE.PlaneGeometry(PW * 0.44, PH * 0.12),
+      new THREE.MeshBasicMaterial({ visible: false })
+    );
+    hbReiniciar.position.set(0, (0.5 - 0.84) * PH, 0.02);
+    hbReiniciar.userData = { tipo: "reiniciar" };
+    grupoPanel.add(hbReiniciar);
+
+    function roundRect(x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.lineTo(x + w - r, y);
+      ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+      ctx.lineTo(x + w, y + h - r);
+      ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+      ctx.lineTo(x + r, y + h);
+      ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+      ctx.lineTo(x, y + r);
+      ctx.quadraticCurveTo(x, y, x + r, y);
+      ctx.closePath();
+    }
+
+    function wrapText(texto, x, y0, maxW, lineH, maxL = 2) {
+      const words = (texto || "").split(" ");
+      let line = "";
+      const lines = [];
+      for (let i = 0; i < words.length; i++) {
+        const test = line + words[i] + " ";
+        if (ctx.measureText(test).width > maxW && i > 0) {
+          lines.push(line.trim());
+          line = words[i] + " ";
+        } else {
+          line = test;
+        }
+      }
+      if (line.trim()) lines.push(line.trim());
+      const slice = lines.slice(0, maxL);
+      const off = ((slice.length - 1) * lineH) / 2;
+      slice.forEach((l, idx) => ctx.fillText(l, x, y0 - off + idx * lineH));
+    }
+
+    function dibujarPanel() {
+      const W = cPanel.width, H = cPanel.height;
+      ctx.clearRect(0, 0, W, H);
+
+      roundRect(14, 14, W - 28, H - 28, 28);
+      ctx.fillStyle = "rgba(150, 0, 24, 0.78)";
+      ctx.fill();
+      ctx.lineWidth = 6;
+      ctx.strokeStyle = "#ff0000";
+      ctx.stroke();
+
+      roundRect(38, 34, W - 76, 56, 14);
+      ctx.fillStyle = "rgba(0, 0, 0, 0.45)";
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.45)";
+      ctx.stroke();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 24px 'BankGothic Md BT', 'Bank Gothic', Arial, sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.fillText("PREGUNTA " + Math.min(idxPregunta + 1, PREGUNTAS.length) + " DE " + PREGUNTAS.length, 64, 62);
+      ctx.textAlign = "right";
+      ctx.fillText("PUNTOS: " + puntaje, W - 64, 62);
+
+      if (estado === "finalizado") {
+        ctx.textAlign = "center";
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 52px 'Anita semi-square', 'Segoe UI', Arial, sans-serif";
+        ctx.fillText("EVALUACIÓN VR COMPLETADA", W / 2, 195);
+
+        ctx.font = "bold 44px 'Anita semi-square', 'Segoe UI', Arial, sans-serif";
+        ctx.fillText("Puntaje total: " + puntaje + " pts (" + aciertos + "/" + PREGUNTAS.length + " aciertos)", W / 2, 285);
+
+        ctx.font = "bold 26px 'BankGothic Md BT', 'Bank Gothic', Arial, sans-serif";
+        ctx.fillStyle = "#ffe4e6";
+        ctx.fillText("CÓDIGO DE CONFIRMACIÓN DE 7 DÍGITOS:", W / 2, 375);
+
+        roundRect(W / 2 - 240, 415, 480, 110, 18);
+        ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+
+        ctx.fillStyle = "#ffffff";
+        ctx.font = "bold 64px 'BankGothic Md BT', 'Bank Gothic', Arial, sans-serif";
+        ctx.fillText(codigo7, W / 2, 472);
+
+        ctx.font = "bold 22px 'BankGothic Md BT', 'Bank Gothic', Arial, sans-serif";
+        ctx.fillText("TOMA UNA CAPTURA DE ESTA PANTALLA Y COMPÁRTELA CON TU COORDINADOR.", W / 2, 600);
+
+        const bw = W * 0.44, bh = H * 0.12, bx = (W - bw) / 2, by = H * 0.84 - bh / 2;
+        roundRect(bx, by, bw, bh, 16);
+        ctx.fillStyle = opcionHover === 99 ? "#ffffff" : "rgba(150, 0, 24, 0.92)";
+        ctx.fill();
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+
+        ctx.fillStyle = opcionHover === 99 ? "#960018" : "#ffffff";
+        ctx.font = "bold 30px 'Anita semi-square', 'Segoe UI', Arial, sans-serif";
+        ctx.fillText("↺ REINICIAR EVALUACIÓN", W / 2, H * 0.84);
+
+        texPanel.needsUpdate = true;
+        return;
+      }
+
+      const q = PREGUNTAS[idxPregunta];
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "bold 36px 'Anita semi-square', 'Segoe UI', Arial, sans-serif";
+      wrapText(q.pregunta, W / 2, 175, W - 140, 44, 2);
+
+      if (q.subtitulo) {
+        ctx.fillStyle = "#fecdd3";
+        ctx.font = "bold 21px 'BankGothic Md BT', 'Bank Gothic', Arial, sans-serif";
+        ctx.fillText(q.subtitulo.toUpperCase(), W / 2, 265);
+      }
+
+      const letras = ["A", "B", "C", "D"];
+      const boxW = W * 0.88, boxX = (W - boxW) / 2;
+
+      q.opciones.forEach((op, i) => {
+        const reg = REGIONES[i];
+        const boxH = H * reg.hNorm;
+        const boxY = H * reg.yNorm - boxH / 2;
+
+        let bg = "rgba(150, 0, 24, 0.75)";
+        let bd = "#ffffff";
+        let fg = "#ffffff";
+
+        if (estado === "feedback") {
+          if (i === q.correcta) { bg = "rgba(16, 150, 72, 0.92)"; bd = "#6ee7b7"; }
+          else if (i === opcionFeedback && !esCorrecta) { bg = "rgba(220, 20, 20, 0.95)"; bd = "#fca5a5"; }
+        } else if (opcionHover === i) {
+          bg = "rgba(255, 255, 255, 0.92)";
+          bd = "#ff0000";
+          fg = "#111111";
+        }
+
+        roundRect(boxX, boxY, boxW, boxH, 16);
+        ctx.fillStyle = bg;
+        ctx.fill();
+        ctx.lineWidth = opcionHover === i ? 5 : 3;
+        ctx.strokeStyle = bd;
+        ctx.stroke();
+
+        if (opcionHover === i && CONFIG.activarGaze && tiempoHover > 0 && estado === "respondiendo") {
+          const p = Math.min(1, tiempoHover / GAZE_MS);
+          ctx.fillStyle = "rgba(255, 0, 0, 0.25)";
+          roundRect(boxX, boxY, boxW * p, boxH, 16);
+          ctx.fill();
+        }
+
+        ctx.textAlign = "left";
+        ctx.fillStyle = fg;
+        ctx.font = "bold 28px 'BankGothic Md BT', 'Bank Gothic', Arial, sans-serif";
+        ctx.fillText(letras[i] + ")", boxX + 28, boxY + boxH / 2);
+
+        ctx.font = "bold 26px 'Anita semi-square', 'Segoe UI', Arial, sans-serif";
+        ctx.fillText(op, boxX + 86, boxY + boxH / 2);
+      });
+
+      if (estado === "feedback") {
+        ctx.textAlign = "center";
+        ctx.font = "bold 22px 'BankGothic Md BT', 'Bank Gothic', Arial, sans-serif";
+        ctx.fillStyle = esCorrecta ? "#6ee7b7" : "#fecaca";
+        const msg = esCorrecta
+          ? "¡CORRECTO! +" + q.puntos + " PUNTOS"
+          : (CONFIG.comportamientoError === "reintentar" ? "INCORRECTO · INTENTA DE NUEVO" : "INCORRECTO · CONTINUANDO...");
+        ctx.fillText(msg, W / 2, H - 36);
+      }
+
+      texPanel.needsUpdate = true;
+    }
+
+    function posicionarPanel() {
+      const d = CONFIG.panelDistancia;
+      const s = CONFIG.panelEscala;
+      const phi = THREE.MathUtils.degToRad(90 - CONFIG.panelPitch);
+      const theta = THREE.MathUtils.degToRad(CONFIG.panelYaw);
+      grupoPanel.position.set(
+        d * Math.sin(phi) * Math.sin(theta),
+        d * Math.cos(phi),
+        -d * Math.sin(phi) * Math.cos(theta)
+      );
+      grupoPanel.scale.set(s, s, s);
+      grupoPanel.lookAt(0, 0, 0);
+    }
+
+    btnRecentrar.addEventListener("click", () => {
+      if (renderer.xr.isPresenting) {
+        const xrCam = renderer.xr.getCamera(camera);
+        const dir = new THREE.Vector3();
+        xrCam.getWorldDirection(dir);
+        CONFIG.panelPitch = THREE.MathUtils.clamp(THREE.MathUtils.radToDeg(Math.asin(THREE.MathUtils.clamp(dir.y, -1, 1))), -45, 45);
+        CONFIG.panelYaw = THREE.MathUtils.radToDeg(Math.atan2(dir.x, -dir.z));
+      } else {
+        CONFIG.panelYaw = camYaw;
+        CONFIG.panelPitch = THREE.MathUtils.clamp(camPitch, -45, 45);
+      }
+      posicionarPanel();
+    });
+
+    const raycaster = new THREE.Raycaster();
+    const pointerNDC = new THREE.Vector2();
+    const tempMat = new THREE.Matrix4();
+
+    const controllers = [];
+    for (let i = 0; i < 2; i++) {
+      const ctrl = renderer.xr.getController(i);
+      const geo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -5)]);
+      ctrl.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xff2222 })));
+      ctrl.addEventListener("selectstart", () => {
+        tempMat.identity().extractRotation(ctrl.matrixWorld);
+        raycaster.ray.origin.setFromMatrixPosition(ctrl.matrixWorld);
+        raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMat);
+        const hit = checkHit();
+        if (hit) handleHit(hit);
+      });
+      rig.add(ctrl);
+      controllers.push(ctrl);
+    }
+
+    function checkHit() {
+      const targets = estado === "finalizado" ? [hbReiniciar] : hitboxes.slice(0, PREGUNTAS[idxPregunta].opciones.length);
+      const res = raycaster.intersectObjects(targets, false);
+      return res.length > 0 ? res[0].object.userData : null;
+    }
+
+    function handleHit(data) {
+      if (!data) return;
+      if (data.tipo === "reiniciar" && estado === "finalizado") {
+        idxPregunta = 0;
+        puntaje = 0;
+        aciertos = 0;
+        estado = "respondiendo";
+        opcionFeedback = -1;
+        lblPuntos.textContent = "0";
+        dibujarPanel();
+        return;
+      }
+      if (data.tipo === "opcion" && estado === "respondiendo") {
+        const q = PREGUNTAS[idxPregunta];
+        opcionFeedback = data.indice;
+        esCorrecta = data.indice === q.correcta;
+        estado = "feedback";
+        tiempoHover = 0;
+        if (esCorrecta) {
+          puntaje += q.puntos;
+          aciertos += 1;
+          lblPuntos.textContent = puntaje;
+        }
+        dibujarPanel();
+        setTimeout(() => {
+          if (!esCorrecta && CONFIG.comportamientoError === "reintentar") {
+            estado = "respondiendo";
+            opcionFeedback = -1;
+            dibujarPanel();
+            return;
+          }
+          if (idxPregunta + 1 < PREGUNTAS.length) {
+            idxPregunta += 1;
+            estado = "respondiendo";
+            opcionFeedback = -1;
+            dibujarPanel();
+          } else {
+            codigo7 = String(Math.floor(1000000 + Math.random() * 9000000));
+            estado = "finalizado";
+            opcionHover = -1;
+            dibujarPanel();
+          }
+        }, 1500);
+      }
+    }
+
+    let drag = false, moved = false, px = 0, py = 0;
+    canvasVR.addEventListener("pointerdown", (e) => {
+      video.play().catch(() => {});
+      drag = true; moved = false; px = e.clientX; py = e.clientY;
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!renderer.xr.isPresenting) {
+        pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+        pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      }
+      if (!drag || renderer.xr.isPresenting) return;
+      const dx = e.clientX - px, dy = e.clientY - py;
+      if (Math.abs(dx) > 3 || Math.abs(dy) > 3) moved = true;
+      px = e.clientX; py = e.clientY;
+      const gPx = camFov / Math.max(200, window.innerHeight);
+      camYaw = ((camYaw - dx * gPx * 0.95 + 180) % 360 + 360) % 360 - 180;
+      camPitch = THREE.MathUtils.clamp(camPitch + dy * gPx * 0.95, -85, 85);
+    });
+    window.addEventListener("pointerup", (e) => {
+      const cleanClick = drag && !moved;
+      drag = false;
+      if (cleanClick && !renderer.xr.isPresenting) {
+        pointerNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+        pointerNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(pointerNDC, camera);
+        const hit = checkHit();
+        if (hit) handleHit(hit);
+      }
+    });
+
+    window.addEventListener("resize", () => {
+      if (renderer.xr.isPresenting) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    let sesionXR = null;
+    btnVR.addEventListener("click", async () => {
+      if (!navigator.xr) return;
+      if (sesionXR) { await sesionXR.end(); return; }
+      const ok = await navigator.xr.isSessionSupported("immersive-vr");
+      if (!ok) return;
+      const s = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "hand-tracking"] });
+      sesionXR = s;
+      renderer.xr.setSession(s);
+      btnVR.textContent = "🚪 Salir de VR";
+      s.addEventListener("end", () => { sesionXR = null; btnVR.textContent = "🥽 Entrar en VR (Gafas)"; });
+    });
+
+    posicionarPanel();
+    dibujarPanel();
+
+    let lastMs = performance.now();
+    renderer.setAnimationLoop((now) => {
+      const dt = Math.min(100, now - lastMs);
+      lastMs = now;
+
+      if (!renderer.xr.isPresenting) {
+        const phi = THREE.MathUtils.degToRad(90 - camPitch);
+        const theta = THREE.MathUtils.degToRad(camYaw);
+        camera.lookAt(10 * Math.sin(phi) * Math.sin(theta), 10 * Math.cos(phi), -10 * Math.sin(phi) * Math.cos(theta));
+      }
+
+      if (estado === "respondiendo" || estado === "finalizado") {
+        let hit = null;
+        if (renderer.xr.isPresenting) {
+          for (const c of controllers) {
+            tempMat.identity().extractRotation(c.matrixWorld);
+            raycaster.ray.origin.setFromMatrixPosition(c.matrixWorld);
+            raycaster.ray.direction.set(0, 0, -1).applyMatrix4(tempMat);
+            hit = checkHit();
+            if (hit) break;
+          }
+          if (!hit && CONFIG.activarGaze) {
+            raycaster.setFromCamera(new THREE.Vector2(0, 0), renderer.xr.getCamera(camera));
+            hit = checkHit();
+          }
+        } else {
+          raycaster.setFromCamera(pointerNDC, camera);
+          hit = checkHit();
+          if (!hit && CONFIG.activarGaze) {
+            raycaster.setFromCamera(new THREE.Vector2(0, 0), camera);
+            hit = checkHit();
+          }
+        }
+
+        const hov = hit ? (hit.tipo === "reiniciar" ? 99 : hit.indice) : -1;
+        if (hov !== opcionHover) {
+          opcionHover = hov;
+          tiempoHover = 0;
+          reticula.classList.toggle("activa", opcionHover !== -1);
+          dibujarPanel();
+        } else if (opcionHover !== -1 && CONFIG.activarGaze) {
+          tiempoHover += dt;
+          dibujarPanel();
+          if (tiempoHover >= GAZE_MS) {
+            tiempoHover = 0;
+            handleHit(hit);
+          }
+        }
+      }
+
+      renderer.render(scene, camera);
+    });
+  </script>
+</body>
+</html>
